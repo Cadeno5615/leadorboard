@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leaderboard</title>
+<meta name="claude:search" content="A fastest-time leaderboard where you tap Add, type a name and a time, and the list re-ranks so the lowest time sits in first place. A built-in stopwatch with Name, Penalty and Done buttons asks to submit the racer's time when finished. On a website, visitors can watch the board while the owner unlocks editing with a password and publishes the times. It looks like a race timing board with a bold red header and gold, silver and bronze medals for the top three. Also called a speedrun board, race results board or time trial ranking.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f2,#111214);--card:light-dark(#fff,#1c1d21);--ink:light-dark(#141414,#f2f2f2);--mut:light-dark(#62656b,#a3a6ad);--red:#c8102e;--line:light-dark(#e3e3e0,#2c2e33);--gold:#e8b500;--silver:#a7adb6;--bronze:#c27a3e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.t,.rk{font-family:"Barlow Condensed",Barlow,sans-serif}
+button,input{font:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:0;padding:0 18px;font-weight:600}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--red);color:#fff;padding:22px 16px 26px;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.06) 0 14px,transparent 14px 28px)}
+.wrap{max-width:640px;margin:0 auto}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{margin:0;font-size:44px;line-height:1.05;font-weight:800}
+header p{margin:2px 0 0;opacity:.9;font-size:15px}
+#status:not(:empty)::before{content:" · "}
+.hide{display:none!important}
+#addBtn{background:#fff;color:var(--red);font-size:18px;padding:0 22px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+</style>
+<header><div class="wrap">
+  <div><h1>Leaderboard</h1><p>Lowest time wins<span id="status"></span></p></div>
+  <button id="addBtn" type="button">+ Add</button>
+</div></header>
+
+<style>
+#timer{max-width:640px;margin:16px auto 0;padding:0 16px}
+.tbox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px;text-align:center}
+.who{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:start}
+.who b{font-size:20px;overflow-wrap:anywhere}
+.who span{color:var(--mut);font-size:13px;display:block}
+#clock{font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:clamp(64px,22vw,110px);line-height:1;font-variant-numeric:tabular-nums}
+#pen{color:var(--red);font-weight:600;min-height:24px}
+.tb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tb button{min-height:56px;font-size:18px}
+#startBtn{background:#13a046;color:#fff}#startBtn.stop{background:#e8b500;color:#2a2000}
+#penBtn{background:var(--red);color:#fff}
+#doneBtn{background:var(--ink);color:var(--bg)}
+.tb button:disabled{opacity:.35;cursor:default}
+.pr{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;align-items:center;color:var(--mut);font-size:14px}
+.pr button{min-height:36px;padding:0 12px;background:transparent;border:1px solid var(--line);color:var(--ink)}
+.pr button.on{background:var(--red);border-color:var(--red);color:#fff}
+#modal,.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:5}
+#modal.on,.modal.on{display:flex}
+.mbox{background:var(--card);border-radius:16px;padding:20px;max-width:420px;width:100%;display:grid;gap:14px;text-align:center}
+.mbox h2{margin:0;font-size:28px;line-height:1.1}
+.mbox .big{font-family:"Barlow Condensed",sans-serif;font-size:56px;font-weight:800;line-height:1}
+</style>
+<section id="timer"><div class="tbox">
+  <div class="who"><div><span>Racer</span><b id="whoName">No name yet</b></div><button class="ghost" type="button" id="nameBtn">Name</button></div>
+  <div id="clock">0.00</div>
+  <div id="pen"></div>
+  <div class="tb">
+    <button type="button" id="startBtn">Start</button>
+    <button type="button" id="penBtn" disabled>Penalty</button>
+    <button type="button" id="doneBtn" disabled>Done</button>
+  </div>
+  <div class="pr">Penalty adds: <span id="penOpts"></span> <button type="button" id="resetBtn">Reset</button></div>
+</div></section>
+
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="mQ"><div class="mbox">
+  <h2 id="mQ"></h2>
+  <div class="big" id="mTime"></div>
+  <div id="mPen" style="color:var(--mut)"></div>
+  <label id="mNameWrap" style="text-align:start">Name<input id="mName" autocomplete="off" maxlength="30" placeholder="Player name"></label>
+  <div class="btns"><button class="go" type="button" id="mYes">Submit</button><button class="ghost" type="button" id="mNo">No</button></div>
+</div></div>
+
+<style>
+#panel{max-width:640px;margin:16px auto 0;padding:0 16px;display:none}
+#panel.on{display:block}
+form{background:var(--card);border:2px solid var(--red);border-radius:14px;padding:16px;display:grid;gap:12px}
+form h2{margin:0;font-size:26px;line-height:1}
+label{display:grid;gap:4px;font-weight:600;font-size:14px;color:var(--mut)}
+input{font-size:16px;min-height:48px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+.go{background:var(--red);color:#fff;flex:1}
+.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+#err{color:var(--red);font-weight:600;margin:0;min-height:0}
+</style>
+<div id="panel">
+  <form id="f" novalidate>
+    <h2 id="fTitle">Add a time</h2>
+    <label>Name<input id="name" autocomplete="off" maxlength="30" placeholder="Player name"></label>
+    <div class="row">
+      <label>Minutes<input id="min" inputmode="numeric" placeholder="0"></label>
+      <label>Seconds<input id="sec" inputmode="decimal" placeholder="45.32"></label>
+    </div>
+    <p id="err"></p>
+    <div class="btns">
+      <button class="go" type="submit" id="save">Save</button>
+      <button class="ghost" type="button" id="cancel">Cancel</button>
+    </div>
+  </form>
+</div>
+
+<style>
+main{max-width:640px;margin:16px auto 40px;padding:0 16px}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+li{display:grid;grid-template-columns:52px minmax(0,1fr) auto auto;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 8px 10px 10px}
+.rk{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:24px;font-weight:800;background:var(--line);color:var(--ink)}
+li.p1 .rk{background:var(--gold);color:#3a2c00}li.p2 .rk{background:var(--silver);color:#1d2127}li.p3 .rk{background:var(--bronze);color:#2b1607}
+li.p1{border:2px solid var(--gold)}
+.nm{font-weight:600;font-size:18px;overflow-wrap:anywhere;line-height:1.2}
+.nm small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.t{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+.x{background:transparent;color:var(--mut);padding:0;width:44px;font-size:22px}
+.empty{text-align:center;color:var(--mut);padding:40px 10px;background:var(--card);border:1px dashed var(--line);border-radius:12px}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;color:var(--mut);font-size:13px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 6px 6px 16px;display:none;align-items:center;gap:10px;box-shadow:0 6px 20px rgba(0,0,0,.3);max-width:calc(100% - 32px)}
+#toast.on{display:flex}
+#toast button{background:var(--gold);color:#2a2000}
+</style>
+<main>
+  <ol id="list"></ol>
+  <div class="foot"><span id="note"></span><span class="btns"><button class="ghost" type="button" id="copyBtn">Copy times</button><button class="ghost" type="button" id="pasteBtn">Paste times</button><button class="ghost" type="button" id="clear">Clear all</button><button class="ghost hide" type="button" id="hideBtn">Hide sign-in</button><button class="ghost hide" type="button" id="lockBtn">Owner sign-in</button></span></div>
+</main>
+<div id="setup" class="modal" role="dialog" aria-modal="true" aria-labelledby="sQ"><div class="mbox" style="text-align:start">
+  <h2 id="sQ" style="text-align:center">Owner sign-in</h2>
+  <label>Password<input id="sPw" type="password" inputmode="numeric" autocomplete="off"></label>
+  <p id="sErr" style="color:var(--red);font-weight:600;margin:0"></p>
+  <div class="btns"><button class="go" type="button" id="sYes">Unlock</button><button class="ghost" type="button" id="sNo">Cancel</button></div>
+</div></div>
+<div id="xfer" class="modal" role="dialog" aria-modal="true" aria-labelledby="xQ"><div class="mbox" style="text-align:start">
+  <h2 id="xQ" style="text-align:center"></h2>
+  <p id="xHelp" style="margin:0;color:var(--mut);font-size:14px"></p>
+  <textarea id="xTxt" rows="7" style="font:14px/1.4 monospace;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%"></textarea>
+  <a id="xLink" class="hide" target="_blank" rel="noopener" style="color:var(--red);font-weight:600"></a>
+  <p id="xErr" style="color:var(--red);font-weight:600;margin:0"></p>
+  <div class="btns"><button class="go" type="button" id="xYes"></button><button class="ghost" type="button" id="xNo">Close</button></div>
+</div></div>
+<div id="toast"><span id="tMsg"></span><button type="button" id="undo">Undo</button></div>
+
+<script>
+{
+const KEY='lb-times-v1',FILE='leaderboard.json';
+const $=id=>document.getElementById(id);
+let rows=[],editId=null,lastDel=null,toastT,SHARED=false,busy=false;
+const isOwner=()=>isOwnerNow();
+const sample=[{id:1,name:'Jordan',t:83.41,s:1},{id:2,name:'Maya',t:79.08,s:1},{id:3,name:'Chris',t:91.75,s:1}];
+const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify(rows))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=t=>{const m=Math.floor(t/60),s=(t-m*60).toFixed(2);return m?m+':'+s.padStart(5,'0'):s};
+const setStatus=t=>{$('status').textContent=t};
+const clean=a=>Array.isArray(a)?a.filter(r=>r&&r.name&&Number(r.t)>0).map((r,i)=>({id:Number(r.id)||i+1,name:String(r.name).slice(0,30),t:Number(r.t)})):[];
+
+/* ---- storage: owner edits on this device, then publishes to leaderboard.json ---- */
+const OWN='lb-owner-v1',DIRTY='lb-dirty-v1',PASS='5615';
+let owner=false,dirty=false,fileLocked=false,locked=false;
+try{owner=localStorage.getItem(OWN)==='1';dirty=localStorage.getItem(DIRTY)==='1';locked=localStorage.getItem('lb-locked')==='1'}catch(e){}
+const isOwnerNow=()=>!SHARED||owner;
+const setDirty=d=>{dirty=d;try{localStorage.setItem(DIRTY,d?'1':'')}catch(e){}showDirty()};
+const showDirty=()=>{if(SHARED&&owner)setStatus(dirty?'Not published yet':'Published');$('copyBtn').textContent=SHARED&&owner?'Publish':'Copy times';$('copyBtn').classList.toggle('go',SHARED&&owner&&dirty)};
+const parseFile=d=>Array.isArray(d)?{list:clean(d),lk:false}:(d&&Array.isArray(d.times))?{list:clean(d.times),lk:!!d.locked}:null;
+async function fetchShared(){const r=await fetch(FILE+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const p=parseFile(await r.json());if(!p)throw 0;fileLocked=p.lk;return p.list}
+const fileText=()=>{const times=rows.filter(r=>!r.s).map(({id,name,t})=>({id,name,t}));return JSON.stringify(locked?{locked:true,times}:times)};
+async function load(){
+  if(SHARED&&!owner){try{rows=await fetchShared();setStatus('Live')}catch(e){setStatus('Can’t load right now')}applyOwner();return}
+  render();
+}
+async function op(fn){
+  if(SHARED&&!owner){toast('Tap Owner sign-in to edit');return false}
+  rows=fn(rows);saveLocal();render();if(SHARED)setDirty(true);return true;
+}
+const add=(name,t)=>op(l=>[...l,{id:Date.now(),name,t}]);
+
+function render(){
+  const own=isOwner();
+  const sorted=[...rows].sort((a,b)=>a.t-b.t);
+  let rank=0,prev=null;
+  $('list').innerHTML=sorted.length?sorted.map((r,i)=>{
+    if(r.t!==prev){rank=i+1;prev=r.t}
+    const gap=i?'+'+fmt(r.t-sorted[0].t)+' behind':'Leader';
+    return `<li class="p${rank}" data-id="${r.id}"><div class="rk">${rank}</div><div class="nm">${esc(r.name)}<small>${gap}</small></div><div class="t">${fmt(r.t)}</div>${own?`<button class="x" type="button" data-del="${r.id}" aria-label="Delete ${esc(r.name)}">×</button>`:'<span></span>'}</li>`
+  }).join(''):`<div class="empty">No times yet.${own?' Tap <b>+ Add</b> or use the timer to post the first one.':''}</div>`;
+  $('note').textContent=!own?'':rows.some(r=>r.s)?'Sample times shown. Delete them or tap Clear all.':rows.length+(rows.length===1?' entry':' entries')+' · tap a name to edit';
+}
+function applyOwner(){
+  const own=isOwner();
+  ['timer','addBtn','clear','pasteBtn'].forEach(id=>$(id).classList.toggle('hide',!own));
+  if(!own)$('panel').classList.remove('on');
+  $('lockBtn').classList.toggle('hide',!SHARED||(!owner&&fileLocked&&location.hash!=='#owner'));
+  $('hideBtn').classList.toggle('hide',!(SHARED&&owner));
+  $('hideBtn').textContent=locked?'Show sign-in':'Hide sign-in';
+  $('lockBtn').textContent=owner?'Sign out':'Owner sign-in';
+  showDirty();
+  render();
+}
+
+/* ---- add / edit form ---- */
+function open(r){
+  editId=r?r.id:null;
+  $('fTitle').textContent=r?'Edit time':'Add a time';
+  $('name').value=r?r.name:'';
+  $('min').value=r&&r.t>=60?Math.floor(r.t/60):'';
+  $('sec').value=r?(r.t-Math.floor(r.t/60)*60).toFixed(2):'';
+  $('err').textContent='';
+  $('panel').classList.add('on');$('name').focus();
+}
+const close=()=>{$('panel').classList.remove('on');editId=null};
+$('addBtn').onclick=()=>open();
+$('cancel').onclick=close;
+$('f').onsubmit=async e=>{
+  e.preventDefault();if(busy)return;
+  const name=$('name').value.trim();
+  const m=$('min').value.trim()===''?0:Number($('min').value);
+  const s=$('sec').value.trim()===''?0:Number($('sec').value.replace(',','.'));
+  if(!name){$('err').textContent='Type a name.';return}
+  if(!isFinite(m)||!isFinite(s)||m<0||s<0){$('err').textContent='Time must be numbers.';return}
+  const t=Math.round((m*60+s)*100)/100;
+  if(t<=0){$('err').textContent='Enter a time above 0.';return}
+  const id=editId;$('save').disabled=true;
+  const ok=await(id!=null?op(l=>l.map(r=>r.id===id?{id,name,t}:r)):add(name,t));
+  $('save').disabled=false;if(ok)close();
+};
+
+function toast(msg,undo){
+  $('tMsg').textContent=msg;$('undo').style.display=undo?'':'none';$('toast').classList.add('on');
+  clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('on'),5000);
+}
+$('list').onclick=async e=>{
+  if(!isOwner()||busy)return;
+  const d=e.target.closest('[data-del]');
+  if(d){
+    const id=Number(d.dataset.del);const gone=rows.filter(r=>r.id===id);
+    if(await op(l=>l.filter(r=>r.id!==id))){lastDel=gone;toast('Deleted '+gone[0].name,1)}
+    return;
+  }
+  const li=e.target.closest('li');
+  if(li)open(rows.find(r=>r.id===Number(li.dataset.id)));
+};
+$('clear').onclick=async()=>{
+  if(!rows.length||busy)return;const all=rows;
+  if(await op(()=>[])){lastDel=all;toast('Cleared the board',1)}
+};
+$('undo').onclick=async()=>{
+  $('toast').classList.remove('on');
+  if(!lastDel)return;const back=lastDel;lastDel=null;
+  await op(l=>l.concat(back.filter(b=>!l.some(r=>r.id===b.id))));
+};
+
+
+/* ---- copy / paste times ---- */
+let xMode='';
+const xOpen=m=>{
+  xMode=m;$('xErr').textContent='';
+  const c=m==='copy';
+  $('xQ').textContent=c?'Copy times':'Paste times';
+  const pub=c&&SHARED&&owner;
+  $('xQ').textContent=pub?'Publish times':$('xQ').textContent;
+  $('xHelp').textContent=pub?'1) Tap Copy.  2) Open leaderboard.json on GitHub and tap the pencil.  3) Select everything in it, paste, and tap Commit changes. Everyone sees the new times about a minute later.':c?'Tap Copy, then open your website, sign in, tap Paste times and paste.':'Paste the times you copied, then tap Add times. Times already on the board are skipped.';
+  const h=location.hostname,gp=/\.github\.io$/.test(h);
+  if(pub&&gp){const u=h.split('.')[0],r=location.pathname.split('/')[1]||h,dir=location.pathname.split('/').slice(r===h?1:2,-1).join('/');$('xLink').href=`https://github.com/${u}/${r}/blob/HEAD/${dir?dir+'/':''}${FILE}`;$('xLink').textContent='Open leaderboard.json on GitHub';$('xLink').classList.remove('hide')}else $('xLink').classList.add('hide');
+  $('xTxt').value=c?fileText():'';
+  $('xTxt').readOnly=c;$('xYes').textContent=c?'Copy':'Add times';
+  $('xfer').classList.add('on');
+};
+$('copyBtn').onclick=()=>xOpen('copy');
+$('pasteBtn').onclick=()=>xOpen('paste');
+$('xNo').onclick=()=>$('xfer').classList.remove('on');
+$('xYes').onclick=async()=>{
+  if(xMode==='copy'){
+    try{await navigator.clipboard.writeText($('xTxt').value);$('xErr').textContent='';toast('Times copied');if(SHARED&&owner)setDirty(false);else $('xfer').classList.remove('on')}
+    catch(e){$('xTxt').select();$('xErr').textContent='Couldn’t copy automatically. Press and hold the text, Select All, then Copy.';if(SHARED&&owner)setDirty(false)}
+    return;
+  }
+  let list;try{list=parseFile(JSON.parse($('xTxt').value)).list}catch(e){}
+  if(!list||!list.length){$('xErr').textContent='That doesn’t look like copied times.';return}
+  $('xYes').disabled=true;
+  const ok=await op(l=>{const base=l.filter(r=>!r.s);return base.concat(list.filter(n=>!base.some(r=>r.id===n.id)))});
+  $('xYes').disabled=false;
+  if(ok){$('xfer').classList.remove('on');toast('Added '+list.length+(list.length===1?' time':' times'))}
+};
+
+$('hideBtn').onclick=()=>{
+  locked=!locked;try{localStorage.setItem('lb-locked',locked?'1':'')}catch(e){}
+  applyOwner();setDirty(true);toast(locked?'Sign-in will be hidden after you Publish':'Sign-in will show again after you Publish');
+};
+window.addEventListener('hashchange',applyOwner);
+/* ---- owner sign-in (password) ---- */
+$('lockBtn').onclick=()=>{
+  if(owner){
+    if(dirty&&!$('lockBtn').dataset.sure){$('lockBtn').dataset.sure=1;$('lockBtn').textContent='Unpublished times! Tap again to sign out';return}
+    delete $('lockBtn').dataset.sure;owner=false;try{localStorage.removeItem(OWN)}catch(e){}applyOwner();load();toast('Signed out');return}
+  $('sPw').value='';$('sErr').textContent='';$('setup').classList.add('on');$('sPw').focus();
+};
+$('sNo').onclick=()=>$('setup').classList.remove('on');
+$('sPw').onkeydown=e=>{if(e.key==='Enter')$('sYes').click()};
+$('sYes').onclick=async()=>{
+  if($('sPw').value!==PASS){$('sErr').textContent='Wrong password';return}
+  owner=true;try{localStorage.setItem(OWN,'1')}catch(e){}
+  let saved=null;try{saved=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  if(!dirty||!Array.isArray(saved)){try{rows=await fetchShared();locked=fileLocked;try{localStorage.setItem('lb-locked',locked?'1':'')}catch(e){}}catch(e){rows=Array.isArray(saved)?saved:rows}saveLocal();setDirty(false)}else rows=saved;
+  $('setup').classList.remove('on');applyOwner();toast('Unlocked. You can edit now');
+};
+
+/* ---- timer ---- */
+let racer='',run=false,t0=0,acc=0,pens=0,penSec=5,raf=0,nameMode=false;
+try{penSec=Number(localStorage.getItem('lb-pen'))||5}catch(e){}
+const elapsed=()=>acc+(run?(performance.now()-t0)/1000:0);
+const total=()=>Math.round((elapsed()+pens*penSec)*100)/100;
+const tick=()=>{$('clock').textContent=fmt(total());if(run)raf=requestAnimationFrame(tick)};
+const penTxt=()=>pens?`${pens} penalt${pens>1?'ies':'y'} · +${fmt(pens*penSec)}`:'';
+const drawPenOpts=()=>{$('penOpts').innerHTML=[1,2,5,10].map(n=>`<button type="button" data-p="${n}" class="${n===penSec?'on':''}">+${n}s</button>`).join(' ')};
+const setRacer=n=>{racer=n;$('whoName').textContent=n||'No name yet'};
+const refresh=()=>{
+  const started=run||acc>0;
+  $('startBtn').textContent=run?'Stop':(acc>0?'Resume':'Start');
+  $('startBtn').classList.toggle('stop',run);
+  $('penBtn').disabled=!started;$('doneBtn').disabled=!started;
+  $('pen').textContent=penTxt();tick();
+};
+drawPenOpts();
+$('penOpts').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;penSec=Number(b.dataset.p);try{localStorage.setItem('lb-pen',penSec)}catch(e){}drawPenOpts();refresh()};
+const halt=()=>{if(run){acc+=(performance.now()-t0)/1000;run=false;cancelAnimationFrame(raf)}};
+$('startBtn').onclick=()=>{if(run)halt();else{t0=performance.now();run=true}refresh()};
+$('penBtn').onclick=()=>{pens++;refresh()};
+function resetTimer(){halt();acc=0;pens=0;refresh()}
+$('resetBtn').onclick=resetTimer;
+
+const modal=mode=>{
+  nameMode=mode==='name';
+  $('mQ').textContent=nameMode?'Who is racing?':(racer?`Would you like to submit ${racer}'s time?`:'Would you like to submit this time?');
+  $('mTime').style.display=nameMode?'none':'';
+  $('mTime').textContent=fmt(total());
+  $('mPen').textContent=nameMode?'':penTxt();
+  $('mNameWrap').style.display=(nameMode||!racer)?'':'none';
+  $('mName').value=racer;
+  $('mYes').textContent=nameMode?'Set name':'Submit';
+  $('mNo').textContent=nameMode?'Cancel':'No';
+  $('modal').classList.add('on');
+  if(nameMode||!racer)$('mName').focus();
+};
+$('nameBtn').onclick=()=>modal('name');
+$('doneBtn').onclick=()=>{halt();refresh();modal('done')};
+$('mNo').onclick=()=>$('modal').classList.remove('on');
+$('mYes').onclick=async()=>{
+  const n=$('mName').value.trim();
+  if(nameMode){setRacer(n);$('modal').classList.remove('on');return}
+  const name=racer||n;
+  if(!name){$('mName').focus();$('mName').placeholder='Type a name first';return}
+  const t=total();if(t<=0||busy)return;
+  $('mYes').disabled=true;const ok=await add(name,t);$('mYes').disabled=false;
+  if(!ok)return;
+  $('modal').classList.remove('on');toast(`Added ${name} · ${fmt(t)}`);
+  resetTimer();setRacer('');
+};
+$('mName').onkeydown=e=>{if(e.key==='Enter')$('mYes').click()};
+refresh();
+
+/* ---- start ---- */
+(async()=>{
+  let found=null;
+  try{found=await fetchShared()}catch(e){}
+  SHARED=!!found||/\.github\.io$/.test(location.hostname);
+  let l=null;try{l=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  if(!SHARED)rows=Array.isArray(l)?l:sample;
+  else if(owner)rows=dirty&&Array.isArray(l)?l:(found||(Array.isArray(l)?l:[]));
+  else rows=found||[];
+  if(SHARED&&owner&&!dirty){saveLocal();if(found){locked=fileLocked;try{localStorage.setItem('lb-locked',locked?'1':'')}catch(e){}}}
+  applyOwner();
+  if(SHARED)setInterval(()=>{if(!owner&&!document.hidden)load()},30000);
+  if(SHARED&&!owner)setStatus('Live');
+})();
+}
+</script>
+</body>
+</html>
